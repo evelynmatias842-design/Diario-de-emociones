@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi Diario de Emociones</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #f4f7f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .card { border: none; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .btn-emocion { font-size: 1.5rem; padding: 15px; border-radius: 12px; transition: transform 0.2s; }
+        .btn-emocion:hover { transform: scale(1.1); }
+        #fraseContenedor { display: none; border-left: 5px solid #0d6efd; background-color: #e7f1ff; }
+    </style>
+</head>
+<body>
+
+    <div class="container py-5">
+        <h1 class="text-center mb-5 fw-bold text-primary">🧠 Diario de Emociones Inteligente</h1>
+        
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="card p-4 h-100">
+                    <h3 class="card-title mb-4">¿Quién eres y cómo te sientes hoy?</h3>
+                    
+                    <div class="mb-3">
+                        <label for="usuarioInput" class="form-label fw-semibold">Nombre de Usuario:</label>
+                        <input type="text" id="usuarioInput" class="form-control form-control-lg" placeholder="Ej. Ana, Carlos..." onchange="actualizarEstadisticas()">
+                    </div>
+
+                    <label class="form-label fw-semibold mb-2">Selecciona tu emoción:</label>
+                    <div class="d-grid gap-2 d-md-flex justify-content-between mb-4">
+                        <button class="btn btn-outline-success btn-emocion" onclick="registrarEmocion('Feliz')">😊<br><small style="font-size: 10px;">Feliz</small></button>
+                        <button class="btn btn-outline-primary btn-emocion" onclick="registrarEmocion('Triste')">😢<br><small style="font-size: 10px;">Triste</small></button>
+                        <button class="btn btn-outline-danger btn-emocion" onclick="registrarEmocion('Enojado')">😠<br><small style="font-size: 10px;">Enojado</small></button>
+                        <button class="btn btn-outline-warning btn-emocion" onclick="registrarEmocion('Ansioso')">😰<br><small style="font-size: 10px;">Ansioso</small></button>
+                        <button class="btn btn-outline-secondary btn-emocion" onclick="registrarEmocion('Neutral')">😐<br><small style="font-size: 10px;">Neutral</small></button>
+                    </div>
+
+                    <div id="fraseContenedor" class="p-3 rounded">
+                        <h5 class="fw-bold mb-1 text-dark">Para ti:</h5>
+                        <p id="fraseTexto" class="mb-0 fst-italic text-secondary"></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card p-4 h-100 text-center">
+                    <h3 class="card-title text-start mb-4">Estadísticas del Mes</h3>
+                    <p class="text-muted text-start">Ingresa tu usuario a la izquierda para ver tus gráficos personalizados.</p>
+                    
+                    <div class="mb-3">
+                        <h5>Ánimo predominante: <span id="animoPredominante" class="badge bg-info text-dark">Ninguno</span></h5>
+                    </div>
+
+                    <div style="max-width: 320px; margin: 0 auto;">
+                        <canvas id="graficoEmociones"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let miGrafico = null;
+
+        async function registrarEmocion(emocion) {
+            const usuario = document.getElementById('usuarioInput').value;
+            if(!usuario) {
+                alert("Por favor, escribe tu nombre antes de elegir una emoción.");
+                return;
+            }
+
+            // Enviar datos al backend de Python
+            const respuesta = await fetch('/registrar', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ usuario: usuario, emocion: emocion })
+            });
+
+            const resultado = await respuesta.json();
+            
+            // Mostrar frase motivacional dinámica
+            if(resultado.frase) {
+                document.getElementById('fraseContenedor').style.display = 'block';
+                document.getElementById('fraseTexto').innerText = resultado.frase;
+            }
+
+            // Refrescar las estadísticas inmediatamente de forma dinámica
+            actualizarEstadisticas();
+        }
+
+        async function actualizarEstadisticas() {
+            const usuario = document.getElementById('usuarioInput').value;
+            if(!usuario) return;
+
+            // Pedir al backend las estadísticas del usuario actual
+            const respuesta = await fetch(`/estadisticas/${usuario}`);
+            const datos = await respuesta.json();
+
+            // Actualizar etiqueta del ánimo predominante
+            document.getElementById('animoPredominante').innerText = datos.predominante;
+
+            // Renderizar o destruir/crear el gráfico circular dinámicamente
+            const ctx = document.getElementById('graficoEmociones').getContext('2d');
+            
+            if (miGrafico) {
+                miGrafico.destroy(); // Borra el gráfico anterior para que no se encimen los datos
+            }
+
+            if(datos.labels.length === 0) {
+                return; // Si no hay datos, deja el lienzo en blanco
+            }
+
+            miGrafico = new Chart(ctx, {
+                type: 'doughnut', // Gráfico circular tipo dona
+                data: {
+                    labels: datos.labels,
+                    datasets: [{
+                        data: datos.valores,
+                        backgroundColor: [
+                            '#198754', // Verde - Feliz
+                            '#0dcaf0', // Azul cielo - Triste
+                            '#dc3545', // Rojo - Enojado
+                            '#ffc107', // Amarillo - Ansioso
+                            '#6c757d'  // Gris - Neutral
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
